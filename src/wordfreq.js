@@ -1,11 +1,18 @@
 // Pure tokenize/count/rank logic. No I/O.
 
-// Runs of letters and numbers. A single apostrophe is kept only between two such runs.
-const WORD = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;
+// A word part starts with a letter or number and may continue with letters, numbers and
+// combining marks (vowel signs, viramas, accents, tone marks). Enclosing marks such as the
+// emoji keycap U+20E3 are not part of a word. A single apostrophe is kept only between
+// two parts, so a mark or an apostrophe never forms a word on its own.
+const PART = String.raw`[\p{L}\p{N}][\p{L}\p{N}\p{Mn}\p{Mc}]*`;
+const WORD = new RegExp(`${PART}(?:'${PART})*`, 'gu');
+// Variation selectors only pick a glyph style (e.g. emoji vs text) and are dropped.
+const VARIATION_SELECTOR = /\p{Variation_Selector}/gu;
 
 /**
  * Split text into lowercased words, in order of appearance.
  * Text is NFC-normalized first, so composed and decomposed accents match.
+ * Combining marks after a letter or number stay in the word.
  * U+2019 is treated as, and output as, the ASCII apostrophe.
  * @param {string} text
  * @returns {string[]}
@@ -15,10 +22,14 @@ export function tokenize(text) {
   if (typeof text !== 'string') {
     throw new TypeError('text must be a string');
   }
-  // Match before lowercasing: lowercasing can add combining marks (e.g. 'İ'),
-  // which would otherwise split a word.
-  const words = text.normalize('NFC').replaceAll('\u2019', "'").match(WORD) ?? [];
-  return words.map((word) => word.toLowerCase());
+  const words = text
+    .normalize('NFC')
+    .replace(VARIATION_SELECTOR, '')
+    .replaceAll('\u2019', "'")
+    .match(WORD) ?? [];
+  // Lowercasing can add combining marks (e.g. 'İ' -> 'i̇'); NFC again keeps the output
+  // in the same form as normalized input, so a word re-read from output counts the same.
+  return words.map((word) => word.toLowerCase().normalize('NFC'));
 }
 
 /**

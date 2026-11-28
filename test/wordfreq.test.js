@@ -47,6 +47,44 @@ test('lowercasing does not split a word', () => {
   assert.deepEqual(tokenize('İstanbul'), ['i̇stanbul']);
 });
 
+test('combining marks after a letter or number stay in the word', () => {
+  // Devanagari vowel signs (Mc) and virama (Mn) have no precomposed forms.
+  assert.deepEqual(tokenize('हिन्दी भाषा'), ['हिन्दी', 'भाषा']);
+  // q + U+0301 has no precomposed form either.
+  assert.deepEqual(tokenize('q́uux'), ['q́uux']);
+  // Arabic harakat, Thai vowel and tone marks.
+  assert.deepEqual(tokenize('كَتَبَ ไม้'), ['كَتَبَ', 'ไม้']);
+  assert.deepEqual(tokenize("q́'q́"), ["q́'q́"]);
+  assert.deepEqual(tokenize('2́'), ['2́']);
+});
+
+test('upper-case and lower-case forms with combining marks count together', () => {
+  assert.deepEqual(counts('İstanbul i̇stanbul'), { 'i̇stanbul': 2 });
+  assert.equal(countWords('İstanbul i̇stanbul').size, 1);
+});
+
+test('tokenizing the output again yields the same words', () => {
+  const text = "İstanbul हिन्दी Q́UUX café don’t كَتَبَ Straße";
+  const words = tokenize(text);
+  assert.deepEqual(tokenize(words.join(' ')), words);
+});
+
+test('a combining mark never forms a word on its own', () => {
+  for (const text of ['́', '́̂', ' ि ', "'́'", '⃣']) {
+    assert.deepEqual(tokenize(text), []);
+  }
+  // A leading mark is dropped; a mark after an apostrophe does not join.
+  assert.deepEqual(tokenize('́ab'), ['ab']);
+  assert.deepEqual(tokenize("a'́b"), ['a', 'b']);
+});
+
+test('emoji presentation characters are not part of a word', () => {
+  // Keycap: digit + VS16 + U+20E3 (enclosing mark).
+  assert.deepEqual(tokenize('1️⃣ a⃝'), ['1', 'a']);
+  assert.deepEqual(tokenize('love❤️you'), ['love', 'you']);
+  assert.deepEqual(tokenize('a️ b︎'), ['a', 'b']);
+});
+
 test('punctuation, whitespace, emoji and symbols are never part of a word', () => {
   assert.deepEqual(tokenize('one,two.\tthree\n🎉four€five+six—seven’eight'),
     ['one', 'two', 'three', 'four', 'five', 'six', "seven'eight"]);
