@@ -1,11 +1,12 @@
 // Pure tokenize/count/rank logic. No I/O.
 
-// Runs of letters and numbers. An apostrophe is kept only between two such runs.
+// Runs of letters and numbers. A single apostrophe is kept only between two such runs.
 const WORD = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;
 
 /**
  * Split text into lowercased words, in order of appearance.
  * Text is NFC-normalized first, so composed and decomposed accents match.
+ * U+2019 is treated as, and output as, the ASCII apostrophe.
  * @param {string} text
  * @returns {string[]}
  * @throws {TypeError} if text is not a string
@@ -16,7 +17,7 @@ export function tokenize(text) {
   }
   // Match before lowercasing: lowercasing can add combining marks (e.g. 'İ'),
   // which would otherwise split a word.
-  const words = text.normalize('NFC').match(WORD) ?? [];
+  const words = text.normalize('NFC').replaceAll('\u2019', "'").match(WORD) ?? [];
   return words.map((word) => word.toLowerCase());
 }
 

@@ -17,6 +17,23 @@ test('apostrophes are kept only between letters or numbers', () => {
   assert.deepEqual(tokenize("a''b dogs' '90s"), ['a', 'b', 'dogs', '90s']);
 });
 
+test('U+2019 joins like an ASCII apostrophe and is output as one', () => {
+  assert.deepEqual(counts('don\u2019t don\'t DON\u2019T'), { "don't": 3 });
+  assert.deepEqual(tokenize('rock\u2019n\u2019roll'), ["rock'n'roll"]);
+  assert.deepEqual(tokenize('\u2018quoted\u2019 dogs\u2019 \u201990s'), ['quoted', 'dogs', '90s']);
+  assert.deepEqual(tokenize('a\u2019\u2019b'), ['a', 'b']);
+  assert.deepEqual(tokenize("a\u2019'b"), ['a', 'b']);
+});
+
+test('U+2018 still separates words', () => {
+  assert.deepEqual(tokenize('don\u2018t'), ['don', 't']);
+});
+
+test('minLength counts a U+2019 apostrophe as one code point', () => {
+  assert.deepEqual(counts('don\u2019t', { minLength: 5 }), { "don't": 1 });
+  assert.equal(countWords('don\u2019t', { minLength: 6 }).size, 0);
+});
+
 test('Unicode letters and digits form words', () => {
   assert.deepEqual(counts('café Café naïve'), { café: 2, naïve: 1 });
   assert.deepEqual(counts('Straße 2024 x2 a-b a_b'), { straße: 1, 2024: 1, x2: 1, a: 2, b: 2 });
@@ -32,7 +49,7 @@ test('lowercasing does not split a word', () => {
 
 test('punctuation, whitespace, emoji and symbols are never part of a word', () => {
   assert.deepEqual(tokenize('one,two.\tthree\n🎉four€five+six—seven’eight'),
-    ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']);
+    ['one', 'two', 'three', 'four', 'five', 'six', "seven'eight"]);
 });
 
 test('empty or wordless input yields no words', () => {
