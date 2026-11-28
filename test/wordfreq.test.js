@@ -1,0 +1,105 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { tokenize, countWords, topWords } from '../src/wordfreq.js';
+
+const counts = (text, options) => Object.fromEntries(countWords(text, options));
+const ranked = (text, options) => topWords(text, options).map(({ word, count }) => [word, count]);
+
+test('tokenize lowercases and keeps order of appearance', () => {
+  assert.deepEqual(tokenize('The the THE'), ['the', 'the', 'the']);
+  assert.deepEqual(counts('The the THE'), { the: 3 });
+});
+
+test('apostrophes are kept only between letters or numbers', () => {
+  assert.deepEqual(counts("don't Don't"), { "don't": 2 });
+  assert.deepEqual(counts("'quoted' rock'n'roll ''"), { quoted: 1, "rock'n'roll": 1 });
+  assert.deepEqual(tokenize("a''b dogs' '90s"), ['a', 'b', 'dogs', '90s']);
+});
+
+test('Unicode letters and digits form words', () => {
+  assert.deepEqual(counts('café Café naïve'), { café: 2, naïve: 1 });
+  assert.deepEqual(counts('Straße 2024 x2 a-b a_b'), { straße: 1, 2024: 1, x2: 1, a: 2, b: 2 });
+});
+
+test('composed and decomposed accents count as the same word', () => {
+  assert.deepEqual(counts('café café'), { 'café': 2 });
+});
+
+test('lowercasing does not split a word', () => {
+  assert.deepEqual(tokenize('İstanbul'), ['i̇stanbul']);
+});
+
+test('punctuation, whitespace, emoji and symbols are never part of a word', () => {
+  assert.deepEqual(tokenize('one,two.\tthree\n🎉four€five+six—seven’eight'),
+    ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']);
+});
+
+test('empty or wordless input yields no words', () => {
+  for (const text of ['', '  \n', "'' -- !"]) {
+    assert.deepEqual(tokenize(text), []);
+    assert.deepEqual(topWords(text), []);
+    assert.equal(countWords(text).size, 0);
+  }
+});
+
+test('ranks by count descending, then word ascending', () => {
+  assert.deepEqual(ranked('b a b c a b'), [['b', 3], ['a', 2], ['c', 1]]);
+  assert.deepEqual(ranked('z y x'), [['x', 1], ['y', 1], ['z', 1]]);
+  assert.deepEqual(topWords('a'), [{ word: 'a', count: 1 }]);
+});
+
+test('ties are ordered by code point, not UTF-16 code unit or locale', () => {
+  // U+FF41 sorts before U+10428 by code point but after it by code unit.
+  assert.deepEqual(tokenize('\u{10428} ａ'), ['\u{10428}', 'ａ']);
+  assert.deepEqual(topWords('\u{10428} ａ é z ab a').map((entry) => entry.word),
+    ['a', 'ab', 'z', 'é', 'ａ', '\u{10428}']);
+});
+
+test('top defaults to 10 and limits the result', () => {
+  const text = 'a b c d e f g h i j k l';
+  assert.equal(topWords(text).length, 10);
+  assert.deepEqual(ranked(text, { top: 2 }), [['a', 1], ['b', 1]]);
+  assert.equal(topWords(text, { top: 100 }).length, 12);
+});
+
+test('minLength filters short words', () => {
+  assert.deepEqual(ranked('a an the then', { minLength: 3 }), [['the', 1], ['then', 1]]);
+  assert.deepEqual(counts('a an the then', { minLength: 3 }), { the: 1, then: 1 });
+});
+
+test('minLength filters before the top cut', () => {
+  assert.deepEqual(ranked('aa aa aa word', { top: 1, minLength: 4 }), [['word', 1]]);
+});
+
+test('minLength counts code points', () => {
+  assert.deepEqual(tokenize('\u{10428}'), ['\u{10428}']);
+  assert.equal(countWords('\u{10428}', { minLength: 2 }).size, 0);
+});
+
+test('invalid top and minLength values throw', () => {
+  const cases = [
+    [RangeError, [0, -1, 1.5, NaN, Infinity]],
+    [TypeError, ['3', 'x', '', true, null, 1n, {}]],
+  ];
+  for (const [error, values] of cases) {
+    for (const value of values) {
+      assert.throws(() => topWords('a', { top: value }), error);
+      assert.throws(() => topWords('a', { minLength: value }), error);
+      assert.throws(() => countWords('a', { minLength: value }), error);
+    }
+  }
+});
+
+test('non-string text throws TypeError', () => {
+  for (const text of [undefined, null, 1, Buffer.from('a')]) {
+    assert.throws(() => tokenize(text), TypeError);
+    assert.throws(() => countWords(text), TypeError);
+    assert.throws(() => topWords(text), TypeError);
+  }
+});
+
+test('core module has no reference to process, fs or console', () => {
+  const source = readFileSync(new URL('../src/wordfreq.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /\b(process|fs|console)\b/);
+});

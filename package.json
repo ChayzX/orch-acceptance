@@ -1,0 +1,23 @@
+{
+  "name": "wordfreq",
+  "version": "0.1.0",
+  "description": "Print the most frequent words from a file or stdin",
+  "type": "module",
+  "bin": {
+    "wordfreq": "bin/wordfreq.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --check bin/wordfreq.js && find bin src test -name '*.js' -exec node --check {} +"
+  },
+  "license": "UNLICENSED",
+  "private": false
+}
